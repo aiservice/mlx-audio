@@ -55,5 +55,4 @@ outputs/
 cache/
 
 # local clone reference voices
-clone/*.mp3
 clone/.DS_Store
