@@ -66,7 +66,7 @@ DEFAULT_LANG_CODE = "chinese"
 DEFAULT_CACHE_DIR = REPO_ROOT / "cache"
 DEFAULT_OUTPUT_DIR = REPO_ROOT / "outputs"
 DEFAULT_CLONE_DIR = REPO_ROOT / "clone"
-DEFAULT_REF_AUDIO = DEFAULT_CLONE_DIR / "qwen3_audiobook_benchmark.wav"
+DEFAULT_REF_AUDIO = DEFAULT_CLONE_DIR / "qwen3_audiobook_male.wav"
 DEFAULT_FPS = 15
 DEFAULT_VIDEO_SIZE = "1920x1080"
 DEFAULT_FONT = "FZKai-Z03S"
@@ -889,7 +889,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--clone",
         action="store_true",
-        help="使用参考音频克隆声音；默认参考 clone/qwen3_audiobook_benchmark.wav",
+        help="使用参考音频克隆声音；默认参考 clone/qwen3_audiobook_male.wav",
     )
     parser.add_argument("--ref-audio", default=None, help="克隆用参考音频路径")
     parser.add_argument("--ref-text", default=None, help="参考音频对应文本")
