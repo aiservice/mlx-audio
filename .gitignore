@@ -47,3 +47,13 @@ output/
 claude.md
 .claude/site/
 .generated/legacy-docs-generated/
+
+# local TTS outputs
+outputs/
+
+# local TTS cache
+cache/
+
+# local clone reference voices
+clone/*.mp3
+clone/.DS_Store
