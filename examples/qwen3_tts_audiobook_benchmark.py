@@ -31,6 +31,11 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CLONE_MODEL = "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit"
 DEFAULT_CLONE_DIR = REPO_ROOT / "clone"
 DEFAULT_CLONE_OUTPUT_DIR = REPO_ROOT / "outputs" / "clone_tests"
+CLONE_VOICES = {
+    "male": "qwen3_audiobook_male.wav",
+    "female": "qwen3_audiobook_female.wav",
+}
+CLONE_VOICE_PREFIXES = ("nan_", "nv_")
 
 FEMALE_TXT = (
     "秋天最幸福的事情莫过于闻到栗子飘香啦！今天给大家分享最地道的糖炒栗子做法，"
@@ -166,7 +171,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--clone-all",
         action="store_true",
-        help="Clone every audio in clone/ and write one test WAV per voice.",
+        help="Clone the supported male/female WAV voices and write one test WAV per voice.",
     )
     parser.add_argument(
         "--clone-dir",
@@ -235,11 +240,23 @@ def synthesize_one(
 def run_clone_all(args: argparse.Namespace) -> None:
     clone_dir = Path(args.clone_dir).expanduser()
     output_dir = Path(args.clone_output_dir).expanduser()
-    audio_files = sorted(
-        path
-        for path in clone_dir.iterdir()
-        if path.is_file() and path.suffix.lower() in {".wav", ".mp3"}
-    )
+    audio_files: list[Path] = []
+    seen_names: set[str] = set()
+    for name in ("male", "female"):
+        path = clone_dir / CLONE_VOICES[name]
+        if path.exists():
+            audio_files.append(path)
+            seen_names.add(path.name)
+
+    if clone_dir.exists():
+        for path in clone_dir.iterdir():
+            if not path.is_file() or path.suffix.lower() != ".wav":
+                continue
+            if path.name in seen_names:
+                continue
+            if path.stem.startswith(CLONE_VOICE_PREFIXES):
+                audio_files.append(path)
+                seen_names.add(path.name)
     if not audio_files:
         raise SystemExit(f"No clone audios found in {clone_dir}")
     if args.clone_limit > 0:
@@ -264,7 +281,11 @@ def run_clone_all(args: argparse.Namespace) -> None:
     all_stats = []
     for index, ref_audio in enumerate(audio_files, 1):
         output_path = output_dir / f"{ref_audio.stem}.wav"
-        ref_text = CLONE_REF_TEXTS.get(ref_audio.name.lower())
+        if ref_audio.suffix.lower() == ".wav":
+            # clone_tests WAVs were generated from DEFAULT_TEXT, so keep prompts unified.
+            ref_text = DEFAULT_TEXT
+        else:
+            ref_text = CLONE_REF_TEXTS.get(ref_audio.name.lower())
         mode = "icl" if ref_text else "speaker"
         print(
             f"[{index}/{len(audio_files)}] {ref_audio.name} -> {output_path.name} "

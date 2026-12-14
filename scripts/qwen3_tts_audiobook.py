@@ -67,6 +67,11 @@ DEFAULT_CACHE_DIR = REPO_ROOT / "cache"
 DEFAULT_OUTPUT_DIR = REPO_ROOT / "outputs"
 DEFAULT_CLONE_DIR = REPO_ROOT / "clone"
 DEFAULT_REF_AUDIO = DEFAULT_CLONE_DIR / "qwen3_audiobook_male.wav"
+VOICE_ALIASES = {
+    "male": "qwen3_audiobook_male",
+    "female": "qwen3_audiobook_female",
+}
+VOICE_PREFIXES = ("nan_", "nv_")
 DEFAULT_FPS = 15
 DEFAULT_VIDEO_SIZE = "1920x1080"
 DEFAULT_FONT = "FZKai-Z03S"
@@ -590,6 +595,45 @@ def resolve_model_path(model: str) -> str | Path:
         return model
 
 
+def available_voices() -> dict[str, Path]:
+    """Expose male/female plus nan_* and nv_* WAV clone voices."""
+    voices: dict[str, Path] = {}
+    for name, stem in VOICE_ALIASES.items():
+        wav_path = DEFAULT_CLONE_DIR / f"{stem}.wav"
+        if wav_path.exists():
+            voices[name] = wav_path
+
+    if DEFAULT_CLONE_DIR.exists():
+        for path in DEFAULT_CLONE_DIR.iterdir():
+            if not path.is_file() or path.suffix.lower() != ".wav":
+                continue
+            if path.stem.startswith(VOICE_PREFIXES):
+                voices[path.stem] = path
+    return voices
+
+
+def resolve_voice(voice: str) -> Path:
+    """Resolve a supported voice name (male/female)."""
+    name = voice.strip().lower()
+    voices = available_voices()
+    if name in voices:
+        return voices[name]
+
+    available = ", ".join(sorted(voices))
+    raise SystemExit(f"找不到音色 {voice!r}。可用音色: {available}")
+
+
+def print_voices() -> None:
+    voices = available_voices()
+    if not voices:
+        print(f"No clone voices found in {DEFAULT_CLONE_DIR}")
+        return
+
+    print("可用音色：")
+    for name in sorted(voices):
+        print(f"  {name:<16} -> {voices[name].name}")
+
+
 def parts_cache_signature(sentences: list[str], args: argparse.Namespace) -> str:
     payload = {
         "model": args.model,
@@ -891,8 +935,22 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="使用参考音频克隆声音；默认参考 clone/qwen3_audiobook_male.wav",
     )
+    parser.add_argument(
+        "--voice",
+        default=None,
+        help="克隆音色名：male/female 或 nan_*、nv_*；自定义声音请用 --ref-audio",
+    )
+    parser.add_argument(
+        "--list-voices",
+        action="store_true",
+        help="列出 clone/ 目录里的可用音色",
+    )
     parser.add_argument("--ref-audio", default=None, help="克隆用参考音频路径")
-    parser.add_argument("--ref-text", default=None, help="参考音频对应文本")
+    parser.add_argument(
+        "--ref-text",
+        default=None,
+        help="参考音频对应文本；不传时 WAV 模板默认用 benchmark 固定文本",
+    )
     parser.add_argument("--instruct", default=DEFAULT_INSTRUCT, help="固定音色描述")
     parser.add_argument("--lang-code", default=DEFAULT_LANG_CODE, help="语言代码")
     parser.add_argument(
@@ -938,14 +996,27 @@ def main() -> None:
     run_started = time.perf_counter()
     args = parse_args()
 
+    if args.list_voices:
+        print_voices()
+        return
+
     book_id = args.book_id or ("demo" if args.demo else None)
     if not book_id:
         raise SystemExit("请提供 --book-id，或使用 --demo")
 
+    if args.voice and args.ref_audio:
+        raise SystemExit("--voice 和 --ref-audio 不要同时使用；选一个即可")
+
+    if args.voice or args.ref_audio:
+        args.clone = True
+
     if args.clone:
         if args.model == DEFAULT_MODEL:
             args.model = DEFAULT_CLONE_MODEL
-        args.ref_audio = args.ref_audio or str(DEFAULT_REF_AUDIO)
+        if args.voice:
+            args.ref_audio = str(resolve_voice(args.voice))
+        else:
+            args.ref_audio = args.ref_audio or str(DEFAULT_REF_AUDIO)
         args.ref_text = args.ref_text or DEFAULT_REF_TEXT
         args.instruct = None
         if not Path(args.ref_audio).exists():
@@ -983,6 +1054,7 @@ def main() -> None:
     log(f"chapters:    {len(selected)} / {len(items)}")
     log(f"model:       {args.model}")
     log(f"voice_mode:  {"clone" if args.clone else "voicedesign"}")
+    log(f"voice:       {args.voice or ("default" if args.clone else "-")}")
     if args.clone:
         log(f"ref_audio:   {args.ref_audio}")
         log(f"ref_text:    {args.ref_text}")
